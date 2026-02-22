@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Scratch Card Game Designer - V3</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; background-color: #f4f4f9; }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; min-width: 350px; }
+        h2 { margin-top: 0; color: #333; font-size: 1.3em; border-bottom: 2px solid #ddd; padding-bottom: 5px; }
+        table { border-collapse: collapse; width: 100%; margin-bottom: 10px; }
+        th, td { border: 1px solid #ddd; padding: 6px; text-align: left; font-size: 0.9em; }
+        th { background-color: #f2f2f2; }
+        input[type="number"] { width: 70px; padding: 4px; box-sizing: border-box; }
+        input[type="text"] { width: 100%; padding: 4px; box-sizing: border-box; }
+        button { cursor: pointer; padding: 5px 10px; border-radius: 4px; border: 1px solid #ccc; background: #eee; }
+        button:hover { background: #ddd; }
+        .btn-delete { color: white; background: #d32f2f; border: none; padding: 4px 8px; font-weight: bold; }
+        .btn-delete:hover { background: #b71c1c; }
+        .btn-add { background: #4CAF50; color: white; border: none; font-weight: bold; width: 100%; padding: 8px; margin-bottom: 20px; }
+        .btn-add:hover { background: #388E3C; }
+        .result { font-weight: bold; font-size: 1.1em; color: #2e7d32; }
+        .loss { color: #c62828; font-weight: bold; font-size: 1.1em; }
+        .row { display: flex; justify-content: space-between; margin-bottom: 10px; font-size: 0.95em; align-items: center;}
+        .highlight-row { background-color: #e8f5e9; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Game Parameter Dashboard</h1>
+    <div class="container">
+        <!-- left panel -->
+        <div class="panel">
+            <h2>1. Core Settings & Mechanics</h2>
+            <div class="row"><label>Cost per Round (HKD):</label> <input type="number" id="cost" value="5" oninput="calc()"></div>
+            <div class="row"><label>Rent per Month (HKD):</label> <input type="number" id="rent" value="2000" oninput="calc()"></div>
+            <div class="row"><label>Rounds per Month:</label> <input type="number" id="rounds" value="500" oninput="calc()"></div>
+            <div class="row"><label>Months before Reset:</label> <input type="number" id="months" value="6" oninput="calc()"></div>
+            <hr style="margin: 15px 0;">
+            <div class="row">
+                <label>Win Probability (%):</label> 
+                <div><input type="number" id="winProb" value="2.78" step="0.01" oninput="calc()"> %</div>
+            </div>
+            <div class="row"><label>Equivalent Odds:</label> <span id="oddsOut" class="result">1 in 36.00</span></div>
+            
+            <h2 style="margin-top:20px;">2. Prize Distribution</h2>
+            <table id="prizeTable">
+                <thead>
+                    <tr>
+                        <th style="width: 40%;">Prize Name</th>
+                        <th style="width: 25%;">Value (HKD)</th>
+                        <th style="width: 20%;">Quantity</th>
+                        <th style="width: 15%;">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="prizeBody">
+                    <!-- Rows will be injected here by JavaScript -->
+                </tbody>
+                <tfoot>
+                    <tr class="highlight-row">
+                        <td colspan="2" style="text-align: right;">Total Circles:</td>
+                        <td id="totalCirclesOut">0</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+            <button class="btn-add" onclick="addNewPrizeRow()">+ Add New Prize</button>
+        </div>
+
+        <!-- right panel -->
+        <div class="panel">
+            <h2>3. Mathematical Expectations</h2>
+            <div class="row"><label>Exp Scratches (Per Reset):</label> <span id="expScratches" class="result">0.00</span></div>
+            <div class="row"><label>Total Prize Pool Value:</label> <span id="totalPool" class="result">0 HKD</span></div>
+            <hr style="margin: 15px 0;">
+            <div class="row"><label>EV per Scratch:</label> <span id="evScratch" class="result">0.00 HKD</span></div>
+            <div class="row"><label>EV per Round (Target < 2.9):</label> <span id="evRound" class="result">0.00 HKD</span></div>
+            
+            <h2 style="margin-top:25px;">4. Financial Forecast (Per Reset Cycle)</h2>
+            <div class="row"><label>Total Gross Revenue:</label> <span id="rev" class="result">0 HKD</span></div>
+            <div class="row"><label>Total Rent Cost:</label> <span id="rentCost" class="loss">0 HKD</span></div>
+            <div class="row"><label>Expected Prize Payout:</label> <span id="payout" class="loss">0 HKD</span></div>
+            <hr style="margin: 15px 0;">
+            <div class="row"><label>Expected Net Profit:</label> <span id="profit" class="result">0 HKD</span></div>
+            
+            <p style="font-size:0.9em; color:#555; margin-top:30px; line-height: 1.5;">
+                <b>Instructions:</b><br>
+                Use the <b>+ Add New Prize</b> button to create custom tiers. You can rename any prize in the text boxes. Press the red <b>X</b> to delete a tier. The calculations will update automatically.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // Default starting prizes
+        const defaultPrizes = [
+            { name: 'Clearing', val: 2250, qty: 1 },
+            { name: 'Poke', val: 1750, qty: 1 },
+            { name: 'SS', val: 800, qty: 2 },
+            { name: 'S', val: 700, qty: 3 },
+            { name: 'A', val: 300, qty: 5 },
+            { name: 'B', val: 175, qty: 10 },
+            { name: 'C3', val: 25, qty: 15 },
+            { name: 'C4', val: 23, qty: 15 },
+            { name: 'C1', val: 18, qty: 15 },
+            { name: 'C5', val: 17, qty: 15 },
+            { name: 'C2', val: 15, qty: 15 },
+            { name: 'R', val: 1, qty: 50 },
+            { name: 'X (Blank)', val: 0, qty: 269, undeletable: true }
+        ];
+
+        // Initialize table on load
+        window.onload = function() {
+            const tbody = document.getElementById('prizeBody');
+            defaultPrizes.forEach(p => {
+                createRow(p.name, p.val, p.qty, p.undeletable);
+            });
+            calc();
+        };
+
+        // Function to create a single row in the table
+        function createRow(name, val, qty, isUndeletable = false) {
+            const tbody = document.getElementById('prizeBody');
+            const tr = document.createElement('tr');
+            tr.className = 'prize-row';
+
+            // Name Input
+            const tdName = document.createElement('td');
+            tdName.innerHTML = `<input type="text" class="p-name" value="${name}">`;
+
+            // Value Input (Lock value to 0 if it's the undeletable blank row to prevent math errors)
+            const tdVal = document.createElement('td');
+            const valReadonly = isUndeletable ? 'readonly' : '';
+            tdVal.innerHTML = `<input type="number" class="p-val" value="${val}" oninput="calc()" ${valReadonly}>`;
+
+            // Quantity Input
+            const tdQty = document.createElement('td');
+            tdQty.innerHTML = `<input type="number" class="p-qty" value="${qty}" oninput="calc()">`;
+
+            // Delete Button Action
+            const tdAct = document.createElement('td');
+            if (!isUndeletable) {
+                const btn = document.createElement('button');
+                btn.className = 'btn-delete';
+                btn.innerText = 'X';
+                btn.title = "Delete Prize";
+                btn.onclick = function() {
+                    tr.remove();
+                    calc(); // Recalculate everything when a row is deleted
+                };
+                tdAct.appendChild(btn);
+            } else {
+                tdAct.innerHTML = `<span style="font-size:0.8em; color:#888;">Locked</span>`;
+            }
+
+            tr.appendChild(tdName);
+            tr.appendChild(tdVal);
+            tr.appendChild(tdQty);
+            tr.appendChild(tdAct);
+            tbody.appendChild(tr);
+        }
+
+        // Wrapper function for the Add button
+        function addNewPrizeRow() {
+            createRow('New Prize', 100, 5, false);
+            calc();
+        }
+
+        // Master Calculation Function
+        function calc() {
+            // 1. Core Settings
+            const cost = parseFloat(document.getElementById('cost').value) || 0;
+            const rent = parseFloat(document.getElementById('rent').value) || 0;
+            const rounds = parseFloat(document.getElementById('rounds').value) || 0;
+            const months = parseFloat(document.getElementById('months').value) || 0;
+            
+            // 2. Probability
+            const winProbPerc = parseFloat(document.getElementById('winProb').value) || 0;
+            const probScratch = winProbPerc / 100;
+            
+            if (probScratch > 0) {
+                document.getElementById('oddsOut').innerText = '1 in ' + (1 / probScratch).toFixed(2);
+            } else {
+                document.getElementById('oddsOut').innerText = 'N/A';
+            }
+
+            // 3. Dynamic Prizes & Total Circles Calculation
+            const rows = document.querySelectorAll('.prize-row');
+            let totalValue = 0; 
+            let totalCircles = 0;
+
+            rows.forEach(row => {
+                const v = parseFloat(row.querySelector('.p-val').value) || 0;
+                const q = parseFloat(row.querySelector('.p-qty').value) || 0;
+                totalValue += v * q;
+                totalCircles += q;
+            });
+
+            document.getElementById('totalCirclesOut').innerText = totalCircles;
+
+            // 4. EV Math
+            const evScratch = totalCircles > 0 ? (totalValue / totalCircles) : 0;
+            const evRound = evScratch * probScratch;
+            document.getElementById('totalPool').innerText = totalValue.toFixed(0) + ' HKD';
+            document.getElementById('evScratch').innerText = evScratch.toFixed(2) + ' HKD';
+            document.getElementById('evRound').innerText = evRound.toFixed(2) + ' HKD';
+
+            // 5. Financials
+            const totalRounds = rounds * months;
+            const expScratches = totalRounds * probScratch;
+            document.getElementById('expScratches').innerText = expScratches.toFixed(2);
+
+            const revenue = totalRounds * cost;
+            const rentCost = rent * months;
+            const payout = expScratches * evScratch;
+            const profit = revenue - rentCost - payout;
+
+            document.getElementById('rev').innerText = revenue.toFixed(0) + ' HKD';
+            document.getElementById('rentCost').innerText = rentCost.toFixed(0) + ' HKD';
+            document.getElementById('payout').innerText = payout.toFixed(0) + ' HKD';
+            
+            const pEl = document.getElementById('profit');
+            pEl.innerText = profit.toFixed(0) + ' HKD';
+            pEl.className = profit >= 0 ? 'result' : 'result loss';
+        }
+    </script>
+</body>
+</html>
